@@ -1,0 +1,6 @@
+{
+  "name": "Vel Automobile Workshop",
+  "description": "Car workshop management and customer portal for Vel Automobile Workshop in Tamil Nadu, featuring online booking, live repair tracking, digital job sheet generator, and GST billing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

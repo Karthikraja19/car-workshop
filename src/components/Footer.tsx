@@ -27,8 +27,8 @@ export const Footer: React.FC = () => {
                 <Wrench className="w-5 h-5 stroke-[2.5]" />
               </div>
               <div>
-                <span className="font-extrabold text-white text-lg tracking-tight block">
-                  VEL AUTOMOBILE
+                <span className="font-extrabold text-white text-base tracking-tight block">
+                  {WORKSHOP_DETAILS.name}
                 </span>
                 <span className="text-xs text-amber-500 font-semibold block">
                   {WORKSHOP_DETAILS.tamilName}
@@ -37,12 +37,12 @@ export const Footer: React.FC = () => {
             </div>
             
             <p className="text-slate-400 text-xs leading-relaxed">
-              {t.tagline}. Multi-brand car repair, engine diagnostics, computer color matching paint booth, and genuine spare parts across Tamil Nadu.
+              {t.tagline}. Multi-brand car repair, mechanical overhaul, engine diagnostics, electrical works, and quality service in Arni, Tiruvannamalai district.
             </p>
 
             <div className="pt-2 border-t border-slate-800/80 text-xs space-y-1">
-              <p className="text-slate-300 font-medium">GSTIN: <span className="font-mono text-amber-400">{WORKSHOP_DETAILS.gstin}</span></p>
-              <p className="text-slate-400">State Code: <span className="text-slate-300">{WORKSHOP_DETAILS.stateCode}</span></p>
+              <p className="text-slate-300 font-medium">{WORKSHOP_DETAILS.proprietorTitle}: <span className="text-amber-400 font-semibold">{WORKSHOP_DETAILS.proprietor}</span></p>
+              <p className="text-slate-400">District: <span className="text-slate-300">{WORKSHOP_DETAILS.district}, Tamil Nadu</span></p>
             </div>
           </div>
 
@@ -148,10 +148,10 @@ export const Footer: React.FC = () => {
                     {WORKSHOP_DETAILS.phone}
                   </a>
                 </div>
-                <div className="flex items-center gap-2 text-rose-400 font-medium">
-                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
-                  <a href={`tel:${WORKSHOP_DETAILS.emergencyPhone}`} className="hover:underline font-mono">
-                    24/7 Breakdown: {WORKSHOP_DETAILS.emergencyPhone}
+                <div className="flex items-center gap-2 text-amber-400 font-medium">
+                  <Phone className="w-4 h-4 text-amber-400 shrink-0" />
+                  <a href={`tel:${WORKSHOP_DETAILS.secondaryPhone}`} className="hover:underline font-mono">
+                    {WORKSHOP_DETAILS.secondaryPhone}
                   </a>
                 </div>
               </div>
@@ -166,12 +166,11 @@ export const Footer: React.FC = () => {
             </h4>
             <div className="space-y-3 text-xs">
               <p className="text-slate-300 leading-relaxed">
-                {WORKSHOP_DETAILS.address},<br />
-                {WORKSHOP_DETAILS.city}
+                {WORKSHOP_DETAILS.address}
               </p>
               <div className="flex items-center gap-2 text-amber-400 font-semibold">
                 <Award className="w-4 h-4" />
-                <span>Authorized Multi-Brand Network</span>
+                <span>Multi-Brand Vehicle Workshop</span>
               </div>
               <div className="pt-2">
                 <button
@@ -188,13 +187,13 @@ export const Footer: React.FC = () => {
 
         {/* Bottom Bar */}
         <div className="mt-12 pt-8 border-t border-slate-900 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <p>© {new Date().getFullYear()} Vel Automobile Workshop ({WORKSHOP_DETAILS.tamilName}). All rights reserved. Tamil Nadu, India.</p>
+          <p>© {new Date().getFullYear()} {WORKSHOP_DETAILS.name} ({WORKSHOP_DETAILS.tamilName}). All rights reserved. Tamil Nadu, India.</p>
           <div className="flex items-center gap-4">
             <span className="text-slate-600">Privacy Policy</span>
             <span className="text-slate-700">•</span>
             <span className="text-slate-600">Terms of Service</span>
             <span className="text-slate-700">•</span>
-            <span className="text-slate-600">GST Invoice Compliant</span>
+            <span className="text-slate-600">Verified Workshop</span>
           </div>
         </div>
       </div>

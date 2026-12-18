@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { MessageCircle, X, Send, Wrench, ShieldAlert } from 'lucide-react';
 import { useWorkshop } from '../context/WorkshopContext';
+import { WORKSHOP_DETAILS } from '../data/initialData';
 
 export const WhatsAppButton: React.FC = () => {
   const { language } = useWorkshop();
   const [isOpen, setIsOpen] = useState(false);
   const [userMsg, setUserMsg] = useState('');
 
-  const workshopPhone = "919842012345";
+  const workshopPhone = `91${WORKSHOP_DETAILS.phone}`;
 
   const handleSendPredefined = (text: string) => {
     const encoded = encodeURIComponent(text);
@@ -19,8 +20,8 @@ export const WhatsAppButton: React.FC = () => {
     e.preventDefault();
     if (!userMsg.trim()) return;
     const defaultPrefix = language === 'ta' 
-      ? `வணக்கம் வேல் ஆட்டோமொபைல் ஒர்க்ஷாப்! `
-      : `Hello Vel Automobile Workshop, `;
+      ? `வணக்கம் ${WORKSHOP_DETAILS.name}! `
+      : `Hello ${WORKSHOP_DETAILS.name}, `;
     const encoded = encodeURIComponent(defaultPrefix + userMsg);
     window.open(`https://wa.me/${workshopPhone}?text=${encoded}`, '_blank');
     setUserMsg('');
@@ -39,10 +40,10 @@ export const WhatsAppButton: React.FC = () => {
                 <MessageCircle className="w-5 h-5 fill-white" />
               </div>
               <div>
-                <h4 className="font-bold text-sm leading-none">Vel Workshop WhatsApp</h4>
+                <h4 className="font-bold text-sm leading-none">{WORKSHOP_DETAILS.name} WhatsApp</h4>
                 <p className="text-[11px] text-emerald-100 mt-1 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-ping inline-block" />
-                  <span>Service Advisor Online (Tamil & English)</span>
+                  <span>Service Desk (Tamil & English)</span>
                 </p>
               </div>
             </div>
@@ -68,8 +69,8 @@ export const WhatsAppButton: React.FC = () => {
                 id="wa-quick-opt-1"
                 onClick={() => handleSendPredefined(
                   language === 'ta'
-                    ? 'வணக்கம், எனது காருக்கு வழக்கமான பராமரிப்பு சர்வீஸ் முன்பதிவு செய்ய விரும்புகிறேன்.'
-                    : 'Hi Vel Workshop, I would like to book a periodic car service maintenance.'
+                    ? `வணக்கம், எனது காருக்கு சர்வீஸ் முன்பதிவு செய்ய விரும்புகிறேன்.`
+                    : `Hi ${WORKSHOP_DETAILS.name}, I would like to book a car service.`
                 )}
                 className="w-full text-left p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 flex items-center gap-2 transition-colors"
               >
@@ -95,7 +96,7 @@ export const WhatsAppButton: React.FC = () => {
                 onClick={() => handleSendPredefined(
                   language === 'ta'
                     ? 'வணக்கம், எனது காரின் ரிப்பேர் மதிப்பீடு மற்றும் உதிரிபாகங்கள் விலை விபரம் தேவை.'
-                    : 'Hello, I need an estimate quote for denting/painting and mechanical repair.'
+                    : 'Hello, I need an estimate quote for vehicle service and repair.'
                 )}
                 className="w-full text-left p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-800 flex items-center gap-2 transition-colors"
               >

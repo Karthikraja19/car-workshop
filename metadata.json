@@ -1,6 +1,6 @@
 {
-  "name": "Vel Automobile Workshop",
-  "description": "Car workshop management and customer portal for Vel Automobile Workshop in Tamil Nadu, featuring online booking, live repair tracking, digital job sheet generator, and GST billing.",
+  "name": "VEIL MULTI CAR SERVICE CENTRE",
+  "description": "Official portal for VEIL MULTI CAR SERVICE CENTRE in Thuthareegampattu, Arni Tk, T.V.M. Dt. All Kinds of Vehicles Jobs Undertaken by Proprietor / Engineer A. Jaibaskar, DME., B.E. Featuring customer tracking, job card management, and digital invoicing.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

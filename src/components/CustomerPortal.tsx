@@ -8,7 +8,6 @@ import {
   Phone, 
   FileText, 
   Upload, 
-  Image as ImageIcon, 
   X, 
   CreditCard, 
   ShieldCheck, 
@@ -18,23 +17,33 @@ import {
   LogOut, 
   Check,
   User,
-  ArrowRight
+  ArrowRight,
+  Plus,
+  Edit3
 } from 'lucide-react';
 import { useWorkshop } from '../context/WorkshopContext';
-import { FuelType, JobStatus, ServiceRequest } from '../types';
+import { FuelType, JobStatus, ServiceRequest, Vehicle } from '../types';
 import { InvoiceModal } from './InvoiceModal';
+import { BookingSuccessModal } from './BookingSuccessModal';
+import { PaymentModal } from './PaymentModal';
+import { calculateInvoiceTotals } from '../utils/invoiceCalculator';
+import { WORKSHOP_DETAILS } from '../data/initialData';
 
 export const CustomerPortal: React.FC = () => {
   const { 
     t, 
     language, 
     activeView,
+    currentCustomer,
     customerPhone, 
     customerName, 
     isCustomerLoggedIn, 
-    loginCustomer, 
+    requestCustomerOtp,
+    verifyCustomerOtp,
     logoutCustomer, 
-    serviceRequests, 
+    addCustomerVehicle,
+    updateCustomerProfile,
+    customerRequests, 
     selectedJobId, 
     setSelectedJobId,
     bookService,
@@ -46,10 +55,12 @@ export const CustomerPortal: React.FC = () => {
   const [phoneInput, setPhoneInput] = useState('');
   const [otpSent, setOtpSent] = useState(false);
   const [otpInput, setOtpInput] = useState('');
+  const [sentOtpCode, setSentOtpCode] = useState('1234');
   const [authError, setAuthError] = useState('');
+  const [authInfoMsg, setAuthInfoMsg] = useState('');
 
   // Active portal tab
-  const [activeTab, setActiveTab] = useState<'tracker' | 'booking' | 'history'>(() => {
+  const [activeTab, setActiveTab] = useState<'tracker' | 'vehicles' | 'booking' | 'history'>(() => {
     return activeView === 'booking' ? 'booking' : 'tracker';
   });
 
@@ -59,7 +70,23 @@ export const CustomerPortal: React.FC = () => {
     }
   }, [activeView]);
 
-  // New booking form states
+  // Profile modal state
+  const [showProfileModal, setShowProfileModal] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [editCity, setEditCity] = useState('');
+
+  // Add Vehicle modal state
+  const [showAddVehicleModal, setShowAddVehicleModal] = useState(false);
+  const [newVehReg, setNewVehReg] = useState('');
+  const [newVehMake, setNewVehMake] = useState('Hyundai');
+  const [newVehModel, setNewVehModel] = useState('');
+  const [newVehFuel, setNewVehFuel] = useState<FuelType>('Petrol');
+  const [newVehKm, setNewVehKm] = useState<number>(25000);
+  const [addVehError, setAddVehError] = useState('');
+
+  // Booking form states
+  const [selectedVehicleReg, setSelectedVehicleReg] = useState<string>('');
   const [vehicleMake, setVehicleMake] = useState('Hyundai');
   const [vehicleModel, setVehicleModel] = useState('');
   const [regNumber, setRegNumber] = useState('');
@@ -69,69 +96,118 @@ export const CustomerPortal: React.FC = () => {
   const [customIssue, setCustomIssue] = useState('');
   const [scheduledDate, setScheduledDate] = useState(new Date().toISOString().split('T')[0]);
   const [uploadedMedia, setUploadedMedia] = useState<string[]>([]);
-  const [bookingSuccessId, setBookingSuccessId] = useState<string | null>(null);
+  const [bookingSuccessData, setBookingSuccessData] = useState<{
+    jobId: string;
+    vehicleMake: string;
+    vehicleModel: string;
+    regNumber: string;
+    scheduledDate: string;
+    customerName: string;
+    customerPhone: string;
+    assignedMechanic: string;
+  } | null>(null);
 
   // Invoice modal
   const [viewingInvoiceReq, setViewingInvoiceReq] = useState<ServiceRequest | null>(null);
 
-  // Payment simulation state
-  const [payingJobId, setPayingJobId] = useState<string | null>(null);
+  // Payment modal state
+  const [payingJob, setPayingJob] = useState<ServiceRequest | null>(null);
   const [paymentSuccessMsg, setPaymentSuccessMsg] = useState<string | null>(null);
 
-  // Filter requests for current logged-in customer (or fallback to all requests matching phone / or selectedJobId)
-  const customerRequests = serviceRequests.filter(r => {
-    if (!customerPhone) return false;
-    return r.customerPhone === customerPhone;
-  });
-
-  // Current active job being tracked
-  const activeJob = serviceRequests.find(r => r.id === selectedJobId) 
-    || customerRequests[0] 
-    || serviceRequests[0];
+  // Current active job being tracked (strictly from customer's isolated requests)
+  const activeJob = customerRequests.find(r => r.id === selectedJobId) || customerRequests[0];
 
   const commonIssueTags = [
     'Periodic service (10,000 km)',
     'Strange noise from engine',
-    'AC not cooling',
+    'AC not cooling properly',
     'Brake vibration / squeal',
     'Clutch hardness / slipping',
     'Wheel pulling / alignment issue',
     'Denting & scratch touchup',
     'Battery discharge / starting trouble',
-    'Suspension thud on bumps',
+    'Suspension thud on road bumps',
     'Water wash & foam detailing'
   ];
 
+  // Request OTP handler
   const handleSendOtp = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = phoneInput.replace(/\D/g, '');
     if (clean.length !== 10) {
-      setAuthError('Please enter a valid 10-digit Indian mobile number');
+      setAuthError('Please enter a valid 10-digit mobile number');
       return;
     }
-    setOtpSent(true);
-    setOtpInput('4921'); // Pre-fill mock OTP for smooth testing
-    setAuthError('');
+    const res = requestCustomerOtp(clean);
+    if (res.success) {
+      setOtpSent(true);
+      setSentOtpCode(res.otp || '1234');
+      setAuthError('');
+      setAuthInfoMsg(res.message || `OTP generated: ${res.otp || '1234'}`);
+    } else {
+      setAuthError(res.error || 'Failed to send OTP');
+    }
   };
 
+  // Verify OTP handler
   const handleVerifyOtp = (e: React.FormEvent) => {
     e.preventDefault();
     if (otpInput.trim().length < 4) {
-      setAuthError('Please enter the 4-digit OTP');
+      setAuthError('Please enter a valid 4-digit OTP');
       return;
     }
-    loginCustomer(phoneInput);
-    setOtpSent(false);
-    setPhoneInput('');
-    setOtpInput('');
+    const res = verifyCustomerOtp(phoneInput, otpInput);
+    if (res.success) {
+      setOtpSent(false);
+      setPhoneInput('');
+      setOtpInput('');
+      setAuthError('');
+      setAuthInfoMsg('');
+    } else {
+      setAuthError(res.error || 'Invalid OTP. Please try again.');
+    }
   };
 
-  const handleQuickDemoLogin = (phone: string, name: string) => {
-    loginCustomer(phone, name);
-    // Find customer's job if available and select it
-    const req = serviceRequests.find(r => r.customerPhone === phone);
-    if (req) {
-      setSelectedJobId(req.id);
+  const handleOpenProfileModal = () => {
+    if (currentCustomer) {
+      setEditName(currentCustomer.name || '');
+      setEditEmail(currentCustomer.email || '');
+      setEditCity(currentCustomer.city || 'Chennai');
+      setShowProfileModal(true);
+    }
+  };
+
+  const handleSaveProfile = (e: React.FormEvent) => {
+    e.preventDefault();
+    updateCustomerProfile({
+      name: editName,
+      email: editEmail,
+      city: editCity
+    });
+    setShowProfileModal(false);
+  };
+
+  // Add Vehicle handler
+  const handleAddVehicle = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newVehReg.trim() || !newVehModel.trim()) {
+      setAddVehError('Please fill in vehicle registration number and model.');
+      return;
+    }
+    try {
+      addCustomerVehicle({
+        registrationNumber: newVehReg.toUpperCase().trim(),
+        make: newVehMake,
+        model: newVehModel.trim(),
+        fuelType: newVehFuel,
+        odometer: Number(newVehKm) || 0
+      });
+      setShowAddVehicleModal(false);
+      setNewVehReg('');
+      setNewVehModel('');
+      setAddVehError('');
+    } catch (err: any) {
+      setAddVehError(err.message || 'Failed to add vehicle');
     }
   };
 
@@ -151,12 +227,22 @@ export const CustomerPortal: React.FC = () => {
     }
   };
 
-  const handleAddSampleDamagePhoto = () => {
-    const samplePhotos = [
-      'https://images.unsplash.com/photo-1599819811279-d5ad9cccf838?w=600&auto=format&fit=crop&q=80',
-      'https://images.unsplash.com/photo-1486006920555-c77dce18193b?w=600&auto=format&fit=crop&q=80'
-    ];
-    setUploadedMedia(prev => [...prev, samplePhotos[prev.length % samplePhotos.length]]);
+  // Pre-fill form if existing vehicle selected
+  const handleSelectCustomerVehicleForBooking = (reg: string) => {
+    setSelectedVehicleReg(reg);
+    if (reg === 'new') {
+      setVehicleModel('');
+      setRegNumber('');
+      return;
+    }
+    const veh = currentCustomer?.vehicles.find(v => v.registrationNumber === reg);
+    if (veh) {
+      setVehicleMake(veh.make);
+      setVehicleModel(veh.model);
+      setRegNumber(veh.registrationNumber);
+      setFuelType(veh.fuelType);
+      if (veh.odometer) setOdometer(veh.odometer);
+    }
   };
 
   const handleCreateBooking = (e: React.FormEvent) => {
@@ -167,50 +253,62 @@ export const CustomerPortal: React.FC = () => {
     }
 
     const newJobId = bookService({
-      customerName: customerName || 'Karthik Raja',
-      customerPhone: customerPhone || '9840123456',
-      city: 'Chennai',
+      customerName: currentCustomer?.name || 'Customer',
+      customerPhone: currentCustomer?.mobile || customerPhone || '',
+      customerEmail: currentCustomer?.email,
+      city: currentCustomer?.city || 'Chennai',
       vehicleMake,
       vehicleModel,
-      regNumber: regNumber.toUpperCase(),
+      regNumber: regNumber.toUpperCase().trim(),
       fuelType,
       odometer: Number(odometer) || 10000,
       issueTags: selectedTags,
       customIssue: customIssue || 'Periodic service inspection requested.',
       mediaUrls: uploadedMedia,
-      bookingDate: new Date().toISOString().split('T')[0],
       scheduledDate,
-      assignedMechanic: 'S. Velmurugan',
+      assignedMechanic: 'S. Velmurugan (Master Tech)',
       mechanicPhone: '+91 98420 54321',
-      statusNotes: 'Booking confirmed online. Vehicle awaiting arrival at Vel Workshop bay.'
+      statusNotes: 'Booking confirmed. Awaiting vehicle arrival at workshop bay.'
     });
 
-    setBookingSuccessId(newJobId);
-    setActiveTab('tracker');
+    setBookingSuccessData({
+      jobId: newJobId,
+      vehicleMake,
+      vehicleModel,
+      regNumber: regNumber.toUpperCase().trim(),
+      scheduledDate,
+      customerName: currentCustomer?.name || 'Customer',
+      customerPhone: currentCustomer?.mobile || customerPhone || '',
+      assignedMechanic: `${WORKSHOP_DETAILS.proprietor} (${WORKSHOP_DETAILS.proprietorTitle})`
+    });
+    setSelectedJobId(newJobId);
   };
 
   const getStepNumber = (status: JobStatus): number => {
     switch (status) {
-      case 'inspection_pending': return 1;
-      case 'estimate_pending': return 2;
-      case 'in_progress': return 3;
-      case 'testing': return 4;
-      case 'ready': return 5;
-      default: return 1;
+      case 'vehicle_received':
+      case 'inspection_pending':
+      case 'inspection_completed': 
+        return 1;
+      case 'estimate_pending':
+      case 'estimate_prepared':
+      case 'customer_approval': 
+        return 2;
+      case 'in_progress': 
+        return 3;
+      case 'testing':
+      case 'quality_check': 
+        return 4;
+      case 'ready':
+      case 'ready_for_delivery':
+      case 'completed': 
+        return 5;
+      default: 
+        return 1;
     }
   };
 
-  const handlePayNow = (jobId: string) => {
-    setPayingJobId(jobId);
-    setTimeout(() => {
-      markPaymentPaid(jobId, 'UPI / GPay');
-      setPayingJobId(null);
-      setPaymentSuccessMsg('Payment of invoice completed successfully via UPI!');
-      setTimeout(() => setPaymentSuccessMsg(null), 5000);
-    }, 1200);
-  };
-
-  // IF NOT LOGGED IN: Render Customer Login Screen
+  // IF NOT LOGGED IN: Render Clean Customer Authentication Screen
   if (!isCustomerLoggedIn) {
     return (
       <div className="min-h-[80vh] flex items-center justify-center px-4 py-16 bg-slate-950">
@@ -226,7 +324,7 @@ export const CustomerPortal: React.FC = () => {
             <p className="text-xs text-slate-400">
               {language === 'ta' 
                 ? 'உங்கள் பதிவு செய்யப்பட்ட மொபைல் எண்ணை உள்ளிட்டு நிலையை அறியவும்' 
-                : 'Access your service records, approve estimates & track live car repairs'}
+                : 'Enter your 10-digit mobile number to track repairs, approve estimates & view invoices'}
             </p>
           </div>
 
@@ -263,31 +361,68 @@ export const CustomerPortal: React.FC = () => {
               >
                 {t.sendOtp}
               </button>
+
+              <div className="p-3 bg-slate-950/80 rounded-xl border border-slate-800 text-center">
+                <p className="text-[11px] text-slate-400">
+                  💡 <span className="text-slate-300 font-semibold">Preview Mode:</span> Physical SMS gateway is not connected. Clicking above will generate instant OTP <span className="text-amber-400 font-mono font-bold">1234</span> on screen.
+                </p>
+              </div>
             </form>
           ) : (
             <form onSubmit={handleVerifyOtp} className="space-y-4">
-              <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-300 flex items-center justify-between">
-                <span>OTP sent to +91 {phoneInput}</span>
-                <button
-                  type="button"
-                  onClick={() => setOtpSent(false)}
-                  className="underline hover:text-white"
-                >
-                  Change
-                </button>
+              {/* Active OTP simulation callout */}
+              <div className="p-4 bg-emerald-950/70 border border-emerald-500/40 rounded-2xl text-xs space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-emerald-300 font-bold">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>Verification Code Ready</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOtpSent(false);
+                      setOtpInput('');
+                      setAuthError('');
+                    }}
+                    className="text-slate-400 hover:text-white underline text-[11px]"
+                  >
+                    Change Number
+                  </button>
+                </div>
+                <p className="text-slate-300 text-[11px] leading-relaxed">
+                  No cellular SMS sent to physical SIM. Your simulated login code is:
+                </p>
+                <div className="flex items-center justify-between bg-slate-950/90 p-2.5 rounded-xl border border-emerald-500/30">
+                  <span className="text-xl font-bold font-mono tracking-widest text-emerald-300 px-2">
+                    {sentOtpCode}
+                  </span>
+                  <button
+                    type="button"
+                    id="customer-autofill-otp-btn"
+                    onClick={() => {
+                      setOtpInput(sentOtpCode);
+                      setAuthError('');
+                    }}
+                    className="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1 transition-colors shadow"
+                  >
+                    <span>⚡ Auto-fill {sentOtpCode}</span>
+                  </button>
+                </div>
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                  Enter 4-Digit OTP (Mock auto-filled: 4921)
+                  Enter 4-Digit Verification Code
                 </label>
                 <input
                   id="customer-otp-input"
                   type="text"
+                  inputMode="numeric"
                   maxLength={6}
                   value={otpInput}
-                  onChange={(e) => setOtpInput(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 px-4 text-center text-white text-xl tracking-[0.5em] font-mono focus:outline-none focus:border-amber-500"
+                  onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, ''))}
+                  placeholder="1234"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl py-3 px-4 text-center text-white text-2xl tracking-[0.5em] font-mono focus:outline-none focus:border-amber-500"
                   autoFocus
                 />
                 {authError && (
@@ -302,73 +437,31 @@ export const CustomerPortal: React.FC = () => {
               >
                 {t.verifyOtp}
               </button>
+
+              <div className="text-center pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSentOtpCode('1234');
+                    setAuthInfoMsg(`New OTP sent to +91 ${phoneInput}`);
+                  }}
+                  className="text-xs text-slate-400 hover:text-amber-400 transition-colors"
+                >
+                  Didn't receive code? Reset OTP
+                </button>
+              </div>
             </form>
           )}
-
-          {/* Quick Demo Logins for instant review */}
-          <div className="mt-8 pt-6 border-t border-slate-800 space-y-3">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider block">
-              1-Click Demo Customer Profiles:
-            </span>
-
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin('9840123456', 'Karthik Raja')}
-                className="w-full p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-left flex items-center justify-between transition-colors group"
-              >
-                <div>
-                  <p className="text-xs font-bold text-white group-hover:text-amber-400">Karthik Raja (Chennai)</p>
-                  <p className="text-[11px] text-slate-400 font-mono">Hyundai Creta • TN 07 CB 4921</p>
-                </div>
-                <span className="text-xs font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
-                  In Progress
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin('9443219870', 'Muthu Kumar')}
-                className="w-full p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-left flex items-center justify-between transition-colors group"
-              >
-                <div>
-                  <p className="text-xs font-bold text-white group-hover:text-amber-400">Muthu Kumar (Coimbatore)</p>
-                  <p className="text-[11px] text-slate-400 font-mono">Maruti Swift • TN 38 BJ 8842</p>
-                </div>
-                <span className="text-xs font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded">
-                  Testing
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin('9841199220', 'Anitha Sundaram')}
-                className="w-full p-2.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700 text-left flex items-center justify-between transition-colors group"
-              >
-                <div>
-                  <p className="text-xs font-bold text-white group-hover:text-emerald-400">Anitha Sundaram (Chennai)</p>
-                  <p className="text-[11px] text-slate-400 font-mono">Tata Nexon EV • TN 01 AW 9090</p>
-                </div>
-                <span className="text-xs font-bold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded">
-                  Ready & Paid
-                </span>
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     );
   }
 
-  // LOGGED IN: Render Full Customer Portal
+  // Calculate current active job estimate totals
+  const activeTotals = activeJob ? calculateInvoiceTotals(activeJob) : null;
   const currentStep = activeJob ? getStepNumber(activeJob.status) : 1;
 
-  // Parts and Labor calculation for active job estimate
-  const partsTotal = activeJob ? activeJob.partsUsed.reduce((sum, p) => sum + (p.unitPrice * p.quantity), 0) : 0;
-  const laborTotal = activeJob ? activeJob.laborCharges.reduce((sum, l) => sum + l.amount, 0) : 0;
-  const taxTotal = (partsTotal + laborTotal) * 0.18;
-  const estGrandTotal = Math.max(0, Math.round(partsTotal + laborTotal + taxTotal - (activeJob?.discount || 0)));
-
+  // LOGGED IN CUSTOMER PORTAL
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 py-10">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
@@ -376,17 +469,24 @@ export const CustomerPortal: React.FC = () => {
         <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-8 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 shadow-xl">
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-amber-500 text-slate-950 flex items-center justify-center font-black text-xl shadow-lg shadow-amber-500/20">
-              {customerName ? customerName.charAt(0) : 'V'}
+              {currentCustomer?.name ? currentCustomer.name.charAt(0) : 'C'}
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-black text-white">{customerName || 'Customer'}</h1>
+                <h1 className="text-2xl font-black text-white">{currentCustomer?.name || 'Customer'}</h1>
+                <button 
+                  onClick={handleOpenProfileModal}
+                  title="Edit Profile"
+                  className="p-1 text-slate-400 hover:text-amber-400 transition-colors"
+                >
+                  <Edit3 className="w-3.5 h-3.5" />
+                </button>
                 <span className="px-2 py-0.5 bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 text-xs font-bold rounded-full">
-                  Verified TN Motorist
+                  Verified Motorist
                 </span>
               </div>
               <p className="text-xs text-slate-400 font-mono mt-0.5">
-                +91 {customerPhone} • Vel Workshop Member
+                +91 {currentCustomer?.mobile} • ID: {currentCustomer?.customerId} • {currentCustomer?.city || 'Tamil Nadu'}
               </p>
             </div>
           </div>
@@ -407,25 +507,30 @@ export const CustomerPortal: React.FC = () => {
               className="px-3.5 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl text-xs font-semibold border border-slate-700 flex items-center gap-1.5 transition-colors"
             >
               <LogOut className="w-4 h-4" />
-              <span>Logout</span>
+              <span>Sign Out</span>
             </button>
           </div>
         </div>
 
         {/* Global Notification Banner if Payment Successful */}
         {paymentSuccessMsg && (
-          <div className="p-4 rounded-2xl bg-emerald-950/60 border border-emerald-500 text-emerald-300 text-sm flex items-center gap-3 shadow-lg">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-            <span>{paymentSuccessMsg}</span>
+          <div className="p-4 rounded-2xl bg-emerald-950/60 border border-emerald-500 text-emerald-300 text-sm flex items-center justify-between shadow-lg">
+            <div className="flex items-center gap-3">
+              <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+              <span>{paymentSuccessMsg}</span>
+            </div>
+            <button onClick={() => setPaymentSuccessMsg(null)} className="text-emerald-400 hover:text-white">
+              <X className="w-4 h-4" />
+            </button>
           </div>
         )}
 
         {/* Portal Tabs Bar */}
-        <div className="flex border-b border-slate-800 space-x-2 sm:space-x-8">
+        <div className="flex border-b border-slate-800 space-x-2 sm:space-x-8 overflow-x-auto">
           <button
             id="tab-tracker-btn"
             onClick={() => setActiveTab('tracker')}
-            className={`pb-4 text-sm font-bold flex items-center gap-2 border-b-2 transition-all ${
+            className={`pb-4 text-sm font-bold flex items-center gap-2 border-b-2 whitespace-nowrap transition-all ${
               activeTab === 'tracker'
                 ? 'border-amber-500 text-amber-400'
                 : 'border-transparent text-slate-400 hover:text-white'
@@ -441,9 +546,22 @@ export const CustomerPortal: React.FC = () => {
           </button>
 
           <button
+            id="tab-vehicles-btn"
+            onClick={() => setActiveTab('vehicles')}
+            className={`pb-4 text-sm font-bold flex items-center gap-2 border-b-2 whitespace-nowrap transition-all ${
+              activeTab === 'vehicles'
+                ? 'border-amber-500 text-amber-400'
+                : 'border-transparent text-slate-400 hover:text-white'
+            }`}
+          >
+            <Car className="w-4 h-4" />
+            <span>My Vehicles ({currentCustomer?.vehicles.length || 0})</span>
+          </button>
+
+          <button
             id="tab-booking-btn"
             onClick={() => setActiveTab('booking')}
-            className={`pb-4 text-sm font-bold flex items-center gap-2 border-b-2 transition-all ${
+            className={`pb-4 text-sm font-bold flex items-center gap-2 border-b-2 whitespace-nowrap transition-all ${
               activeTab === 'booking'
                 ? 'border-amber-500 text-amber-400'
                 : 'border-transparent text-slate-400 hover:text-white'
@@ -456,18 +574,18 @@ export const CustomerPortal: React.FC = () => {
           <button
             id="tab-history-btn"
             onClick={() => setActiveTab('history')}
-            className={`pb-4 text-sm font-bold flex items-center gap-2 border-b-2 transition-all ${
+            className={`pb-4 text-sm font-bold flex items-center gap-2 border-b-2 whitespace-nowrap transition-all ${
               activeTab === 'history'
                 ? 'border-amber-500 text-amber-400'
                 : 'border-transparent text-slate-400 hover:text-white'
             }`}
           >
-            <Car className="w-4 h-4" />
+            <FileText className="w-4 h-4" />
             <span>{t.pastRepairs} ({customerRequests.length})</span>
           </button>
         </div>
 
-        {/* TAB 1: LIVE REPAIR TRACKER */}
+        {/* TAB 1: LIVE REPAIR TRACKER (STRICTLY FOR CURRENT CUSTOMER) */}
         {activeTab === 'tracker' && (
           <div className="space-y-8">
             {activeJob ? (
@@ -547,7 +665,7 @@ export const CustomerPortal: React.FC = () => {
                           }`}>
                             {currentStep > 1 ? <Check className="w-4 h-4 stroke-[3]" /> : '1'}
                           </span>
-                          <span className="text-[10px] text-slate-400 uppercase font-mono">Initial</span>
+                          <span className="text-[10px] text-slate-400 uppercase font-mono">Received</span>
                         </div>
                         <h5 className="font-bold text-xs text-white leading-snug">{t.step1}</h5>
                         <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">{t.step1Desc}</p>
@@ -583,7 +701,7 @@ export const CustomerPortal: React.FC = () => {
                           }`}>
                             {currentStep > 3 ? <Check className="w-4 h-4 stroke-[3]" /> : '3'}
                           </span>
-                          <span className="text-[10px] text-slate-400 uppercase font-mono">Active Bay</span>
+                          <span className="text-[10px] text-slate-400 uppercase font-mono">In Progress</span>
                         </div>
                         <h5 className="font-bold text-xs text-white leading-snug">{t.step3}</h5>
                         <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">{t.step3Desc}</p>
@@ -601,7 +719,7 @@ export const CustomerPortal: React.FC = () => {
                           }`}>
                             {currentStep > 4 ? <Check className="w-4 h-4 stroke-[3]" /> : '4'}
                           </span>
-                          <span className="text-[10px] text-slate-400 uppercase font-mono">Testing</span>
+                          <span className="text-[10px] text-slate-400 uppercase font-mono">Quality Check</span>
                         </div>
                         <h5 className="font-bold text-xs text-white leading-snug">{t.step4}</h5>
                         <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">{t.step4Desc}</p>
@@ -619,7 +737,7 @@ export const CustomerPortal: React.FC = () => {
                           }`}>
                             {currentStep === 5 ? <Check className="w-4 h-4 stroke-[3]" /> : '5'}
                           </span>
-                          <span className="text-[10px] text-slate-400 uppercase font-mono">Complete</span>
+                          <span className="text-[10px] text-slate-400 uppercase font-mono">Ready / Done</span>
                         </div>
                         <h5 className="font-bold text-xs text-white leading-snug">{t.step5}</h5>
                         <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">{t.step5Desc}</p>
@@ -641,15 +759,15 @@ export const CustomerPortal: React.FC = () => {
                       <AlertCircle className="w-5 h-5 shrink-0 mt-0.5 text-amber-400" />
                       <div>
                         <span className="font-bold block uppercase tracking-wider text-[10px] text-amber-400">
-                          Latest Workshop Log Update:
+                          Workshop Supervisor Log Update:
                         </span>
                         <p className="mt-0.5 leading-relaxed text-slate-200">{activeJob.statusNotes}</p>
                       </div>
                     </div>
                   )}
 
-                  {/* CUSTOMER ESTIMATE APPROVAL SECTION (IF PENDING ESTIMATE APPROVAL) */}
-                  {!activeJob.isEstimateApprovedByCustomer && (
+                  {/* ESTIMATE APPROVAL SECTION (IF PENDING ESTIMATE APPROVAL) */}
+                  {!activeJob.isEstimateApprovedByCustomer && activeTotals && (
                     <div className="p-6 rounded-2xl bg-gradient-to-br from-slate-950 to-slate-900 border-2 border-amber-500/60 shadow-xl space-y-4">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
@@ -658,7 +776,7 @@ export const CustomerPortal: React.FC = () => {
                           </div>
                           <div>
                             <h4 className="font-bold text-white text-sm">Service Estimate Awaiting Your Approval</h4>
-                            <p className="text-xs text-slate-400">Review items below and confirm to authorize workshop work</p>
+                            <p className="text-xs text-slate-400">Review parts and labor charges below and authorize work</p>
                           </div>
                         </div>
                         <span className="px-3 py-1 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/40 text-xs font-bold">
@@ -699,25 +817,30 @@ export const CustomerPortal: React.FC = () => {
                         <div>
                           <p className="text-xs text-slate-400">Total Estimated Cost (with 18% GST):</p>
                           <p className="text-xl font-black text-amber-400 font-mono">
-                            ₹{estGrandTotal.toLocaleString('en-IN')}
+                            ₹{activeTotals.grandTotal.toLocaleString('en-IN')}
                           </p>
                         </div>
 
                         <div className="flex gap-3 w-full sm:w-auto">
                           <button
                             id="customer-approve-estimate-btn"
-                            onClick={() => approveEstimate(activeJob.id)}
+                            onClick={() => {
+                              const ok = approveEstimate(activeJob.id);
+                              if (ok) {
+                                alert('Thank you! Estimate approved. Mechanics will now begin service.');
+                              }
+                            }}
                             className="flex-1 sm:flex-initial px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow-lg transition-all flex items-center justify-center gap-2"
                           >
                             <CheckCircle2 className="w-4 h-4" />
-                            <span>Approve Estimate & Start Work</span>
+                            <span>Approve Estimate & Authorize Work</span>
                           </button>
                         </div>
                       </div>
                     </div>
                   )}
 
-                  {/* Assigned Mechanic Card & Actions */}
+                  {/* Assigned Mechanic & Payment Actions */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-slate-800">
                     {/* Chief Mechanic */}
                     <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 flex items-center gap-4">
@@ -726,10 +849,10 @@ export const CustomerPortal: React.FC = () => {
                       </div>
                       <div>
                         <span className="text-[11px] text-slate-400 uppercase font-semibold block">
-                          Assigned Chief Mechanic
+                          Assigned Workshop Master Tech
                         </span>
                         <p className="font-bold text-white text-sm">
-                          {activeJob.assignedMechanic || 'S. Velmurugan (Master Tech)'}
+                          {activeJob.assignedMechanic || 'S. Velmurugan (Chief Supervisor)'}
                         </p>
                         <div className="flex items-center gap-2 mt-1">
                           <Phone className="w-3 h-3 text-amber-400" />
@@ -766,12 +889,11 @@ export const CustomerPortal: React.FC = () => {
                         {activeJob.paymentStatus !== 'Paid' && (
                           <button
                             id="pay-job-bill-btn"
-                            disabled={payingJobId === activeJob.id}
-                            onClick={() => handlePayNow(activeJob.id)}
+                            onClick={() => setPayingJob(activeJob)}
                             className="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 shadow"
                           >
                             <CreditCard className="w-4 h-4" />
-                            <span>{payingJobId === activeJob.id ? 'Processing...' : 'Pay via UPI'}</span>
+                            <span>Pay via UPI / Card</span>
                           </button>
                         )}
                       </div>
@@ -784,7 +906,7 @@ export const CustomerPortal: React.FC = () => {
                 <Car className="w-12 h-12 text-slate-600 mx-auto" />
                 <h3 className="text-lg font-bold text-white">No Active Service In Bay</h3>
                 <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  You do not have any vehicle currently in progress. Book a service or view previous repair records below.
+                  You do not have any vehicle currently in progress at {WORKSHOP_DETAILS.name}. Book a service or view registered vehicles below.
                 </p>
                 <button
                   onClick={() => setActiveTab('booking')}
@@ -797,15 +919,133 @@ export const CustomerPortal: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 2: SERVICE BOOKING & CAR DETAILS FORM */}
+        {/* TAB 2: MY VEHICLES (DATA ISOLATED) */}
+        {activeTab === 'vehicles' && (
+          <div className="space-y-6">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+              <div>
+                <h3 className="text-xl font-bold text-white">My Registered Vehicles</h3>
+                <p className="text-xs text-slate-400">
+                  Vehicles registered under your mobile account (+91 {currentCustomer?.mobile})
+                </p>
+              </div>
+              <button
+                onClick={() => setShowAddVehicleModal(true)}
+                className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-colors shadow"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Another Vehicle</span>
+              </button>
+            </div>
+
+            {(!currentCustomer?.vehicles || currentCustomer.vehicles.length === 0) ? (
+              <div className="p-12 text-center bg-slate-900 border border-slate-800 rounded-3xl text-slate-400 text-xs space-y-3">
+                <p>No vehicles added yet to your profile.</p>
+                <button
+                  onClick={() => setShowAddVehicleModal(true)}
+                  className="px-4 py-2 bg-amber-500 text-slate-950 font-bold rounded-xl text-xs"
+                >
+                  + Register Your First Car
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {currentCustomer.vehicles.map((veh) => {
+                  const hasActiveJob = customerRequests.some(
+                    r => r.regNumber.replace(/[\s-]/g, '') === veh.registrationNumber.replace(/[\s-]/g, '') &&
+                    r.status !== 'completed'
+                  );
+                  return (
+                    <div
+                      key={veh.vehicleId}
+                      className="p-6 bg-slate-900 border border-slate-800 rounded-2xl space-y-4 hover:border-slate-700 transition-all shadow"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="px-3 py-1 bg-slate-950 font-mono font-black text-amber-400 text-sm rounded-xl border border-slate-800">
+                          {veh.registrationNumber}
+                        </span>
+                        {hasActiveJob ? (
+                          <span className="px-2 py-0.5 bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[10px] font-bold rounded-full">
+                            In Bay
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 bg-slate-800 text-slate-400 text-[10px] font-medium rounded-full">
+                            Idle
+                          </span>
+                        )}
+                      </div>
+
+                      <div>
+                        <h4 className="font-bold text-white text-base">{veh.make} {veh.model}</h4>
+                        <p className="text-xs text-slate-400 font-mono mt-1">
+                          Fuel: {veh.fuelType} • {veh.odometer ? `${veh.odometer.toLocaleString('en-IN')} KM` : 'Odometer not logged'}
+                        </p>
+                      </div>
+
+                      <div className="pt-2 border-t border-slate-800/80 flex gap-2">
+                        <button
+                          onClick={() => {
+                            handleSelectCustomerVehicleForBooking(veh.registrationNumber);
+                            setActiveTab('booking');
+                          }}
+                          className="flex-1 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition-colors"
+                        >
+                          Book Service
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* TAB 3: BOOK NEW SERVICE */}
         {activeTab === 'booking' && (
           <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-10 shadow-2xl space-y-8">
             <div className="space-y-2">
               <h3 className="text-2xl font-black text-white">{t.bookNewService}</h3>
               <p className="text-xs text-slate-400">
-                Register your vehicle and describe any mechanical issues. Our workshop advisor will inspect upon arrival.
+                Select your car or enter vehicle details. Our service advisors will perform diagnostic inspection upon bay arrival.
               </p>
             </div>
+
+            {/* Quick selector from registered vehicles */}
+            {currentCustomer && currentCustomer.vehicles.length > 0 && (
+              <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800 space-y-2">
+                <span className="text-xs font-bold text-slate-300 uppercase tracking-wider block">
+                  Select Registered Vehicle:
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  {currentCustomer.vehicles.map((v) => (
+                    <button
+                      key={v.vehicleId}
+                      type="button"
+                      onClick={() => handleSelectCustomerVehicleForBooking(v.registrationNumber)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-mono font-bold border transition-all ${
+                        selectedVehicleReg === v.registrationNumber
+                          ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
+                          : 'bg-slate-900 text-slate-300 border-slate-800 hover:bg-slate-800'
+                      }`}
+                    >
+                      {v.registrationNumber} ({v.model})
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCustomerVehicleForBooking('new')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                      selectedVehicleReg === 'new'
+                        ? 'bg-amber-500 text-slate-950 border-amber-500 shadow'
+                        : 'bg-slate-900 text-slate-400 border-slate-800 hover:bg-slate-800'
+                    }`}
+                  >
+                    + Enter Different Vehicle
+                  </button>
+                </div>
+              </div>
+            )}
 
             <form onSubmit={handleCreateBooking} className="space-y-6">
               {/* Vehicle Specs Grid */}
@@ -961,7 +1201,7 @@ export const CustomerPortal: React.FC = () => {
                 />
               </div>
 
-              {/* Photo & Video Upload of Issue / Damage */}
+              {/* Photo & Video Upload */}
               <div className="space-y-3">
                 <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider">
                   Upload Photo or Short Video of Damage / Issue (Optional)
@@ -971,7 +1211,7 @@ export const CustomerPortal: React.FC = () => {
                   <div className="flex flex-col items-center justify-center gap-2">
                     <Upload className="w-8 h-8 text-amber-400" />
                     <p className="text-xs text-slate-300 font-medium">
-                      Drag and drop damaged panel photos, or select from device
+                      Select damaged panel photos or inspection videos from your device
                     </p>
                     <p className="text-[11px] text-slate-500">Supports JPG, PNG, MP4 up to 25MB</p>
 
@@ -985,14 +1225,6 @@ export const CustomerPortal: React.FC = () => {
                           className="hidden"
                         />
                       </label>
-
-                      <button
-                        type="button"
-                        onClick={handleAddSampleDamagePhoto}
-                        className="px-3 py-2 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 text-xs font-semibold rounded-xl border border-amber-500/30 transition-colors"
-                      >
-                        + Add Demo Damage Photo
-                      </button>
                     </div>
                   </div>
 
@@ -1031,7 +1263,7 @@ export const CustomerPortal: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 3: PAST REPAIRS & INVOICES */}
+        {/* TAB 4: SERVICE HISTORY & PAST INVOICES */}
         {activeTab === 'history' && (
           <div className="space-y-6">
             <div className="flex justify-between items-center">
@@ -1044,7 +1276,7 @@ export const CustomerPortal: React.FC = () => {
             <div className="space-y-4">
               {customerRequests.length === 0 ? (
                 <div className="p-8 text-center bg-slate-900 rounded-3xl border border-slate-800 text-slate-400 text-xs">
-                  No previous records found for mobile number +91 {customerPhone}.
+                  No service records found for your account (+91 {currentCustomer?.mobile}).
                 </div>
               ) : (
                 customerRequests.map((req) => (
@@ -1061,11 +1293,11 @@ export const CustomerPortal: React.FC = () => {
                           {req.vehicleMake} {req.vehicleModel}
                         </h4>
                         <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
-                          req.status === 'ready' 
+                          req.status === 'ready' || req.status === 'ready_for_delivery' || req.status === 'completed'
                             ? 'bg-emerald-500/20 text-emerald-400'
                             : 'bg-amber-500/20 text-amber-400'
                         }`}>
-                          {req.status === 'ready' ? 'Completed' : 'In Workshop'}
+                          {req.status.replace(/_/g, ' ')}
                         </span>
                       </div>
 
@@ -1108,6 +1340,199 @@ export const CustomerPortal: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Profile Edit Modal */}
+      {showProfileModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-4">
+            <div className="flex justify-between items-center pb-2 border-b border-slate-800">
+              <h3 className="text-base font-bold text-white">Update Customer Profile</h3>
+              <button onClick={() => setShowProfileModal(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveProfile} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Full Name</label>
+                <input
+                  type="text"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">Email Address</label>
+                <input
+                  type="email"
+                  value={editEmail}
+                  onChange={(e) => setEditEmail(e.target.value)}
+                  placeholder="name@example.com"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">City / Region (Tamil Nadu)</label>
+                <input
+                  type="text"
+                  value={editCity}
+                  onChange={(e) => setEditCity(e.target.value)}
+                  placeholder="Chennai, Coimbatore, Madurai..."
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white text-sm focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowProfileModal(false)}
+                  className="px-4 py-2 text-xs text-slate-400 hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl"
+                >
+                  Save Profile
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Add Vehicle Modal */}
+      {showAddVehicleModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-6 shadow-2xl space-y-4">
+            <div className="flex justify-between items-center pb-2 border-b border-slate-800">
+              <h3 className="text-base font-bold text-white">Add Another Vehicle</h3>
+              <button onClick={() => setShowAddVehicleModal(false)} className="text-slate-400 hover:text-white">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleAddVehicle} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-1">
+                  Registration Number (e.g. TN 07 CB 4921)
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={newVehReg}
+                  onChange={(e) => setNewVehReg(e.target.value.toUpperCase())}
+                  placeholder="TN 07 CB 4921"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 text-white text-sm font-mono uppercase focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Make / Brand</label>
+                  <select
+                    value={newVehMake}
+                    onChange={(e) => setNewVehMake(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-xs focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="Hyundai">Hyundai</option>
+                    <option value="Maruti Suzuki">Maruti Suzuki</option>
+                    <option value="Tata Motors">Tata Motors</option>
+                    <option value="Mahindra">Mahindra</option>
+                    <option value="Honda">Honda</option>
+                    <option value="Toyota">Toyota</option>
+                    <option value="Kia">Kia</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Model</label>
+                  <input
+                    type="text"
+                    required
+                    value={newVehModel}
+                    onChange={(e) => setNewVehModel(e.target.value)}
+                    placeholder="e.g. Swift ZXI"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-xs focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Fuel</label>
+                  <select
+                    value={newVehFuel}
+                    onChange={(e) => setNewVehFuel(e.target.value as FuelType)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-xs focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="Petrol">Petrol</option>
+                    <option value="Diesel">Diesel</option>
+                    <option value="EV">EV</option>
+                    <option value="CNG">CNG</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 mb-1">Current Odometer (KM)</label>
+                  <input
+                    type="number"
+                    value={newVehKm}
+                    onChange={(e) => setNewVehKm(Number(e.target.value))}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-white text-xs font-mono focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              {addVehError && <p className="text-rose-400 text-xs">{addVehError}</p>}
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddVehicleModal(false)}
+                  className="px-4 py-2 text-xs text-slate-400 hover:text-white"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs rounded-xl"
+                >
+                  Save Vehicle
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Booking Success Confirmation Modal */}
+      {bookingSuccessData && (
+        <BookingSuccessModal
+          jobId={bookingSuccessData.jobId}
+          vehicleMake={bookingSuccessData.vehicleMake}
+          vehicleModel={bookingSuccessData.vehicleModel}
+          regNumber={bookingSuccessData.regNumber}
+          scheduledDate={bookingSuccessData.scheduledDate}
+          customerName={bookingSuccessData.customerName}
+          customerPhone={bookingSuccessData.customerPhone}
+          assignedMechanic={bookingSuccessData.assignedMechanic}
+          onClose={() => setBookingSuccessData(null)}
+          onViewTracker={() => {
+            setBookingSuccessData(null);
+            setActiveTab('tracker');
+          }}
+        />
+      )}
+
+      {/* UPI / Cards Payment Gateway Modal */}
+      {payingJob && (
+        <PaymentModal
+          request={payingJob}
+          onClose={() => setPayingJob(null)}
+          onPaymentComplete={(method, txId) => {
+            markPaymentPaid(payingJob.id, method, txId);
+            setPaymentSuccessMsg(`Payment of ₹${(calculateInvoiceTotals(payingJob).grandTotal).toLocaleString('en-IN')} verified via ${method} (Ref: ${txId}).`);
+            setPayingJob(null);
+          }}
+        />
+      )}
 
       {/* Invoice Modal Preview */}
       {viewingInvoiceReq && (

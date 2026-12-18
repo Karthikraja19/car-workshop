@@ -12,6 +12,7 @@ import {
   Search
 } from 'lucide-react';
 import { useWorkshop } from '../context/WorkshopContext';
+import { WORKSHOP_DETAILS } from '../data/initialData';
 
 export const Navbar: React.FC = () => {
   const { 
@@ -50,19 +51,23 @@ export const Navbar: React.FC = () => {
 
   return (
     <header className="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 text-slate-100 shadow-xl">
-      {/* Top emergency announcement bar */}
+      {/* Top announcement bar */}
       <div className="bg-gradient-to-r from-amber-600 via-amber-500 to-amber-600 text-slate-950 px-4 py-1.5 text-xs font-semibold">
         <div className="max-w-7xl mx-auto flex flex-wrap justify-between items-center gap-2">
           <div className="flex items-center gap-2">
             <span className="inline-block w-2 h-2 rounded-full bg-red-600 animate-ping" />
-            <span className="font-bold tracking-wide uppercase">Tamil Nadu Highway & City Breakdown Support:</span>
-            <a href="tel:+919443188990" className="underline font-extrabold hover:text-white transition-colors">
-              +91 94431 88990
+            <span className="font-bold tracking-wide uppercase">Multi-Brand Workshop Helpline:</span>
+            <a href={`tel:+91${WORKSHOP_DETAILS.phone}`} className="underline font-extrabold hover:text-white transition-colors">
+              +91 {WORKSHOP_DETAILS.phone}
+            </a>
+            <span className="text-slate-800">/</span>
+            <a href={`tel:+91${WORKSHOP_DETAILS.secondaryPhone}`} className="underline font-extrabold hover:text-white transition-colors">
+              +91 {WORKSHOP_DETAILS.secondaryPhone}
             </a>
           </div>
           <div className="flex items-center gap-4 text-xs font-medium">
-            <span>📍 Chennai • Coimbatore • Madurai</span>
-            <span className="hidden sm:inline">GSTIN: 33AAAPV1234F1Z8</span>
+            <span>📍 {WORKSHOP_DETAILS.city}, {WORKSHOP_DETAILS.district}</span>
+            <span className="hidden sm:inline italic">"{WORKSHOP_DETAILS.tagline}"</span>
           </div>
         </div>
       </div>
@@ -82,16 +87,16 @@ export const Navbar: React.FC = () => {
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-xl sm:text-2xl font-black tracking-tight text-white group-hover:text-amber-400 transition-colors">
-                  VEL AUTOMOBILE
+                  VEIL MULTI CAR
                 </span>
                 <span className="text-xs px-2 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-400 font-bold tracking-widest uppercase">
-                  TN
+                  SERVICE
                 </span>
               </div>
               <p className="text-xs text-slate-400 font-medium tracking-wide flex items-center gap-1.5">
-                <span>வேல் ஆட்டோமொபைல் ஒர்க்ஷாப்</span>
+                <span>{WORKSHOP_DETAILS.tamilName}</span>
                 <span className="text-slate-600">•</span>
-                <span className="text-amber-500 font-semibold">Est. 2011</span>
+                <span className="text-amber-500 font-semibold">{WORKSHOP_DETAILS.proprietorTitle}: {WORKSHOP_DETAILS.proprietor}</span>
               </p>
             </div>
           </div>
@@ -402,32 +407,16 @@ export const Navbar: React.FC = () => {
                 )}
               </div>
 
-              {/* Quick demo links */}
-              <div className="bg-slate-950/70 p-3 rounded-xl border border-slate-800 text-xs space-y-1.5">
-                <span className="text-slate-400 font-medium">Try quick sample registrations:</span>
-                <div className="flex flex-wrap gap-2 pt-1 font-mono">
-                  <button
-                    type="button"
-                    onClick={() => setQuickSearchInput('TN 07 CB 4921')}
-                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700"
-                  >
-                    TN 07 CB 4921 (Creta)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQuickSearchInput('TN 38 BJ 8842')}
-                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700"
-                  >
-                    TN 38 BJ 8842 (Swift)
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setQuickSearchInput('TN 01 AW 9090')}
-                    className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700"
-                  >
-                    TN 01 AW 9090 (Nexon EV)
-                  </button>
-                </div>
+              {/* Informational hint */}
+              <div className="bg-slate-950/70 p-3.5 rounded-xl border border-slate-800 text-xs text-slate-400 space-y-1">
+                <p className="font-semibold text-slate-300">
+                  {language === 'ta' ? 'குறிப்பு:' : 'Quick Note:'}
+                </p>
+                <p>
+                  {language === 'ta'
+                    ? 'உங்கள் வாகனப் பதிவு எண் (எ.கா: TN 07 CB 4921) அல்லது ஜாப் ஐடி எண் (எ.கா: VEL-TN-2026-101) உள்ளிடவும்.'
+                    : 'Enter your vehicle registration number (e.g. TN 07 CB 4921) or your Workshop Job ID (e.g. VEL-TN-2026-101).'}
+                </p>
               </div>
 
               <div className="flex justify-end gap-3 pt-2">

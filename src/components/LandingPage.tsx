@@ -25,6 +25,7 @@ import {
 import { useWorkshop } from '../context/WorkshopContext';
 import { initialServices, WORKSHOP_DETAILS } from '../data/initialData';
 import { ServiceOffering } from '../data/initialData';
+import { AIServiceAdvisor } from './AIServiceAdvisor';
 
 export const LandingPage: React.FC = () => {
   const { 
@@ -33,12 +34,52 @@ export const LandingPage: React.FC = () => {
     setActiveView, 
     findRequestByRegOrId, 
     setSelectedJobId,
-    serviceRequests 
+    serviceRequests,
+    addEnquiry
   } = useWorkshop();
 
   const [heroSearch, setHeroSearch] = useState('');
   const [searchFeedback, setSearchFeedback] = useState<string | null>(null);
   const [activeServiceDetail, setActiveServiceDetail] = useState<ServiceOffering | null>(null);
+
+  // Enquiry / Callback form state
+  const [enqName, setEnqName] = useState('');
+  const [enqPhone, setEnqPhone] = useState('');
+  const [enqCar, setEnqCar] = useState('');
+  const [enqCity, setEnqCity] = useState('Chennai');
+  const [enqService, setEnqService] = useState('Periodic Maintenance');
+  const [enqMessage, setEnqMessage] = useState('');
+  const [enqSubmittedId, setEnqSubmittedId] = useState<string | null>(null);
+  const [enqError, setEnqError] = useState<string | null>(null);
+
+  const handleEnquirySubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!enqName.trim() || !enqPhone.trim()) {
+      setEnqError('Please fill in your Name and Mobile Number.');
+      return;
+    }
+    const cleanPhone = enqPhone.replace(/\D/g, '');
+    if (cleanPhone.length !== 10) {
+      setEnqError('Please enter a valid 10-digit Indian phone number.');
+      return;
+    }
+
+    setEnqError(null);
+    const newEnq = addEnquiry({
+      customerName: enqName.trim(),
+      customerPhone: cleanPhone,
+      vehicleModel: enqCar.trim() || 'Not specified',
+      city: enqCity,
+      serviceNeeded: enqService,
+      message: enqMessage.trim() || 'General consultation callback requested'
+    });
+
+    setEnqSubmittedId(newEnq.id);
+    setEnqName('');
+    setEnqPhone('');
+    setEnqCar('');
+    setEnqMessage('');
+  };
 
   const handleHeroTrack = (e: React.FormEvent) => {
     e.preventDefault();
@@ -175,43 +216,12 @@ export const LandingPage: React.FC = () => {
                     </div>
                   )}
 
-                  {/* Quick sample badge tags */}
-                  <div className="flex flex-wrap items-center gap-2 text-xs pt-1">
-                    <span className="text-slate-400 text-[11px]">Live demo cars:</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHeroSearch('TN 07 CB 4921');
-                        setSelectedJobId('VEL-TN-2026-101');
-                        setActiveView('customer-portal');
-                      }}
-                      className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-mono text-[11px] rounded border border-slate-700"
-                    >
-                      TN 07 CB 4921 (In Progress)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHeroSearch('TN 38 BJ 8842');
-                        setSelectedJobId('VEL-TN-2026-102');
-                        setActiveView('customer-portal');
-                      }}
-                      className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-amber-300 font-mono text-[11px] rounded border border-slate-700"
-                    >
-                      TN 38 BJ 8842 (Testing)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setHeroSearch('TN 01 AW 9090');
-                        setSelectedJobId('VEL-TN-2026-103');
-                        setActiveView('customer-portal');
-                      }}
-                      className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 font-mono text-[11px] rounded border border-slate-700"
-                    >
-                      TN 01 AW 9090 (Ready)
-                    </button>
-                  </div>
+                  {/* Helpful hint */}
+                  <p className="text-slate-400 text-[11px] pt-1">
+                    {language === 'ta' 
+                      ? 'உங்கள் வாகனப் பதிவு எண் (எ.கா: TN 07 CB 4921) அல்லது ஜாப் ஐடி உள்ளிட்டு நிலையை அறியலாம்.' 
+                      : 'Enter your vehicle plate number (e.g. TN 07 CB 4921) or Workshop Job ID to track.'}
+                  </p>
                 </div>
               </div>
             </div>
@@ -241,8 +251,8 @@ export const LandingPage: React.FC = () => {
                     <span className="font-bold text-white">Hyundai Creta 1.5 Diesel</span>
                   </div>
                   <div className="flex justify-between items-center text-sm">
-                    <span className="text-slate-400">Chief Mechanic:</span>
-                    <span className="font-semibold text-amber-400">S. Velmurugan (Master Tech)</span>
+                    <span className="text-slate-400">Chief Engineer:</span>
+                    <span className="font-semibold text-amber-400">{WORKSHOP_DETAILS.proprietor} ({WORKSHOP_DETAILS.proprietorTitle})</span>
                   </div>
                   <div className="flex justify-between items-center text-sm">
                     <span className="text-slate-400">Current Stage:</span>
@@ -284,14 +294,13 @@ export const LandingPage: React.FC = () => {
                 {/* Fast Action */}
                 <div className="mt-5">
                   <button
-                    id="hero-card-track-demo-btn"
+                    id="hero-card-track-portal-btn"
                     onClick={() => {
-                      setSelectedJobId('VEL-TN-2026-101');
                       setActiveView('customer-portal');
                     }}
                     className="w-full py-2.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5"
                   >
-                    <span>View Creta Live Job Card</span>
+                    <span>{language === 'ta' ? 'வாடிக்கையாளர் போர்ட்டல் திறக்க' : 'Open Customer Service Portal'}</span>
                     <ChevronRight className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -402,6 +411,13 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
+      {/* 3.5 AI SERVICE ADVISOR & INSTANT ESTIMATOR */}
+      <section id="ai-advisor-section" className="py-16 border-b border-slate-800 bg-slate-950">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <AIServiceAdvisor />
+        </div>
+      </section>
+
       {/* 4. ABOUT US & WHY CHOOSE US */}
       <section id="about-section" className="py-20 border-b border-slate-800 bg-slate-900/50">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -414,7 +430,7 @@ export const LandingPage: React.FC = () => {
                 {t.whyChooseUs}
               </h2>
               <p className="text-slate-300 text-sm leading-relaxed">
-                Founded in Tamil Nadu in 2011, Vel Automobile Workshop has grown into one of the state's most trusted independent multi-brand car engineering workshops. We bridge the gap between expensive company dealerships and untrusted roadside garages by bringing dealership-grade diagnostic equipment with transparent, genuine pricing.
+                Led by qualified engineer {WORKSHOP_DETAILS.proprietor} ({WORKSHOP_DETAILS.proprietorTitle}), {WORKSHOP_DETAILS.name} is dedicated to delivering professional multi-brand automobile servicing, mechanical overhauls, and diagnostic repairs in Arni, Tiruvannamalai. We take pride in "{WORKSHOP_DETAILS.tagline}", providing dependable workmanship and transparent pricing.
               </p>
 
               <div className="space-y-4 pt-2">
@@ -523,7 +539,7 @@ export const LandingPage: React.FC = () => {
               <div className="space-y-2">
                 <h3 className="text-xl font-bold text-white">{WORKSHOP_DETAILS.name}</h3>
                 <p className="text-amber-400 text-xs font-medium">{WORKSHOP_DETAILS.tamilName}</p>
-                <p className="text-xs text-slate-400 font-mono pt-1">GSTIN: {WORKSHOP_DETAILS.gstin} ({WORKSHOP_DETAILS.stateCode})</p>
+                <p className="text-xs text-slate-400 font-mono pt-1">{WORKSHOP_DETAILS.proprietorTitle}: {WORKSHOP_DETAILS.proprietor}</p>
               </div>
 
               <div className="space-y-4 text-xs pt-2">
@@ -534,8 +550,7 @@ export const LandingPage: React.FC = () => {
                   <div>
                     <span className="font-semibold text-white block">Workshop Address</span>
                     <span className="text-slate-300 leading-relaxed block mt-0.5">
-                      {WORKSHOP_DETAILS.address},<br />
-                      {WORKSHOP_DETAILS.city}
+                      {WORKSHOP_DETAILS.address}
                     </span>
                   </div>
                 </div>
@@ -545,7 +560,7 @@ export const LandingPage: React.FC = () => {
                     <Phone className="w-4 h-4" />
                   </div>
                   <div>
-                    <span className="font-semibold text-white block">Service Desk Phone</span>
+                    <span className="font-semibold text-white block">Contact Number</span>
                     <a href={`tel:${WORKSHOP_DETAILS.phone}`} className="text-amber-400 font-mono hover:underline block mt-0.5">
                       {WORKSHOP_DETAILS.phone}
                     </a>
@@ -553,13 +568,13 @@ export const LandingPage: React.FC = () => {
                 </div>
 
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0 mt-0.5">
-                    <ShieldAlert className="w-4 h-4" />
+                  <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <Phone className="w-4 h-4" />
                   </div>
                   <div>
-                    <span className="font-semibold text-white block">24/7 Breakdown Assistance</span>
-                    <a href={`tel:${WORKSHOP_DETAILS.emergencyPhone}`} className="text-rose-400 font-mono font-bold hover:underline block mt-0.5">
-                      {WORKSHOP_DETAILS.emergencyPhone}
+                    <span className="font-semibold text-white block">Secondary Contact</span>
+                    <a href={`tel:${WORKSHOP_DETAILS.secondaryPhone}`} className="text-amber-400 font-mono hover:underline block mt-0.5">
+                      {WORKSHOP_DETAILS.secondaryPhone}
                     </a>
                   </div>
                 </div>
@@ -670,6 +685,188 @@ export const LandingPage: React.FC = () => {
                 </div>
               </div>
             </div>
+          </div>
+
+          {/* Quick Consultation & Callback Form */}
+          <div className="mt-12 bg-slate-900 border border-slate-800 rounded-3xl p-6 sm:p-10 shadow-xl">
+            <div className="max-w-3xl">
+              <span className="text-amber-400 text-xs font-bold uppercase tracking-wider px-3 py-1 bg-amber-500/10 rounded-full border border-amber-500/20">
+                {language === 'ta' ? 'உடனடி உதவி & ஆலோசனை' : 'Quick Inquiry & Callback'}
+              </span>
+              <h3 className="text-2xl font-black text-white mt-3">
+                {language === 'ta' ? 'உங்கள் சந்தேகங்களை கேளுங்கள் அல்லது அழைப்பு கோருங்கள்' : 'Have a Question? Request an Immediate Callback'}
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                {language === 'ta'
+                  ? 'விவரங்களை நிரப்பவும். எங்கள் தலைமை மெக்கானிக் 15 நிமிடங்களில் உங்களை தொடர்புகொள்வார்.'
+                  : 'Our Tamil Nadu workshop manager will review your car issue and call you back with expert advice.'}
+              </p>
+            </div>
+
+            {enqSubmittedId ? (
+              <div className="mt-6 p-6 rounded-2xl bg-emerald-950/40 border border-emerald-500/50 text-emerald-300 space-y-3 animate-in fade-in">
+                <div className="flex items-center gap-2 font-bold text-sm text-white">
+                  <CheckCircle2 className="w-5 h-5 text-emerald-400" />
+                  <span>
+                    {language === 'ta' ? 'விசாரணை வெற்றிகரமாக பதிவு செய்யப்பட்டது!' : 'Inquiry Submitted Successfully!'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300">
+                  {language === 'ta'
+                    ? `உங்கள் கோரிக்கை எண்: ${enqSubmittedId}. எங்கள் சர்வீஸ் அட்வைசர் உடனடியாக உங்களை அழைப்பார்.`
+                    : `Inquiry Reference ID: ${enqSubmittedId}. Our senior service advisor will contact you within 15 minutes.`}
+                </p>
+                <div className="pt-2 flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEnqSubmittedId(null)}
+                    className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl"
+                  >
+                    {language === 'ta' ? 'மற்றொரு விசாரணை சமர்ப்பிக்க' : 'Submit Another Inquiry'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveView('booking')}
+                    className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-bold rounded-xl"
+                  >
+                    {language === 'ta' ? 'நேரடியாக சர்வீஸ் முன்பதிவு செய்ய' : 'Book Direct Service Bay Instead'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleEnquirySubmit} className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {/* Name */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                    {language === 'ta' ? 'உங்கள் பெயர்' : 'Your Name'} *
+                  </label>
+                  <input
+                    id="enq-name-input"
+                    type="text"
+                    required
+                    value={enqName}
+                    onChange={(e) => setEnqName(e.target.value)}
+                    placeholder="e.g. S. Karthik"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-3 text-white text-xs placeholder:text-slate-600 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                {/* Phone */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                    {language === 'ta' ? 'கைபேசி எண்' : 'Mobile Number'} (10 Digits) *
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-3 text-xs text-slate-400 font-mono">+91</span>
+                    <input
+                      id="enq-phone-input"
+                      type="tel"
+                      required
+                      maxLength={10}
+                      value={enqPhone}
+                      onChange={(e) => setEnqPhone(e.target.value.replace(/\D/g, ''))}
+                      placeholder="9840123456"
+                      className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-11 pr-3.5 py-3 text-white text-xs placeholder:text-slate-600 focus:outline-none focus:border-amber-500 font-mono"
+                    />
+                  </div>
+                </div>
+
+                {/* Car Model */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                    {language === 'ta' ? 'கார் மாடல்' : 'Vehicle Model'}
+                  </label>
+                  <input
+                    id="enq-car-input"
+                    type="text"
+                    value={enqCar}
+                    onChange={(e) => setEnqCar(e.target.value)}
+                    placeholder="e.g. Creta / Swift / Nexon"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-3 text-white text-xs placeholder:text-slate-600 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                {/* City */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                    {language === 'ta' ? 'தமிழ்நாடு மாவட்டம்/நகரம்' : 'Tamil Nadu City'}
+                  </label>
+                  <select
+                    id="enq-city-select"
+                    value={enqCity}
+                    onChange={(e) => setEnqCity(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-3 text-white text-xs focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="Chennai">Chennai (சென்னை)</option>
+                    <option value="Coimbatore">Coimbatore (கோயம்புத்தூர்)</option>
+                    <option value="Madurai">Madurai (மதுரை)</option>
+                    <option value="Trichy">Trichy (திருச்சிராப்பள்ளி)</option>
+                    <option value="Salem">Salem (சேலம்)</option>
+                    <option value="Tirunelveli">Tirunelveli (திருநெல்வேலி)</option>
+                    <option value="Erode">Erode (ஈரோடு)</option>
+                    <option value="Vellore">Vellore (வேலூர்)</option>
+                    <option value="Thanjavur">Thanjavur (தஞ்சாவூர்)</option>
+                    <option value="Other TN">Other Tamil Nadu District</option>
+                  </select>
+                </div>
+
+                {/* Service Category */}
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                    {language === 'ta' ? 'தேவையான சேவை' : 'Service Required'}
+                  </label>
+                  <select
+                    id="enq-service-select"
+                    value={enqService}
+                    onChange={(e) => setEnqService(e.target.value)}
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-3 text-white text-xs focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="Periodic Maintenance">Periodic Maintenance & Oil Change</option>
+                    <option value="AC Cooling Repair">Car AC Cooling & Gas Recharge</option>
+                    <option value="Brake Overhaul">Brake Service & Disc Resurfacing</option>
+                    <option value="Engine Diagnostics">Engine Warning Light & OBD Diagnostics</option>
+                    <option value="Denting & Painting">Denting, Painting & Ceramic Coating</option>
+                    <option value="Suspension & Alignment">Suspension, 3D Wheel Alignment & Balancing</option>
+                    <option value="Roadside Breakdown">Emergency Roadside Assistance</option>
+                    <option value="Other Repair">Other Custom Mechanical / Electrical Issue</option>
+                  </select>
+                </div>
+
+                {/* Message / Symptoms */}
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+                    {language === 'ta' ? 'கூடுதல் விவரங்கள்' : 'Describe Symptoms / Details'}
+                  </label>
+                  <input
+                    id="enq-message-input"
+                    type="text"
+                    value={enqMessage}
+                    onChange={(e) => setEnqMessage(e.target.value)}
+                    placeholder="e.g. Mild vibration when braking at 60 km/h"
+                    className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-3 text-white text-xs placeholder:text-slate-600 focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                {/* Error Banner */}
+                {enqError && (
+                  <div className="sm:col-span-2 lg:col-span-4 text-rose-400 text-xs font-medium bg-rose-950/40 p-3 rounded-xl border border-rose-800">
+                    {enqError}
+                  </div>
+                )}
+
+                {/* Submit button */}
+                <div className="sm:col-span-2 lg:col-span-4 pt-2">
+                  <button
+                    type="submit"
+                    id="enq-submit-btn"
+                    className="w-full sm:w-auto px-8 py-3.5 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-black text-xs rounded-xl shadow-lg transition-all flex items-center justify-center gap-2"
+                  >
+                    <span>{language === 'ta' ? 'அழைப்பு கோரிக்கையை சமர்ப்பிக்க' : 'Request Callback from Master Mechanic'}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       </section>
